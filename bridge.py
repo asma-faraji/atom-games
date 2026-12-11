@@ -20,7 +20,7 @@ def load(source, class_name, game_id):
         "hold": bool(getattr(g, "HOLD_KEYS", False)),
         "actions": [int(a) for a in g._available_actions],
         "levels": len(g._levels),
-        "has_fog": hasattr(g, "view_radius"),
+        "has_fog": getattr(g, "view_radius", None) is not None,   # game ships with fog on
     }
 
 
