@@ -22,6 +22,7 @@ GAMES = [
     ("ctrp", "Cut the Rope: click ropes to cut them and swing the candy into Om Nom's mouth."),
     ("seqc", "Open the door: step on numbers in order, join key halves, mix paint - and you only see nearby tiles."),
     ("brik", "Build the outlined shape out of red bricks. Throw the blue ones into the acid."),
+    ("gard", "The Living Garden: restore five gardens whose plants follow hidden rules you must discover."),
 ]
 PYODIDE_VERSION = "0.29.5"
 
