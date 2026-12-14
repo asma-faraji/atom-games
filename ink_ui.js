@@ -282,4 +282,5 @@
          { wave: Math.min(1.4, t / 0.9), panel: ctx => winPanel(ctx, c, a) });
   }
   window.INK_UI = { draw, celebrate, buttonAt, W, H };
+  window.CUSTOM_UI = Object.assign(window.CUSTOM_UI || {}, { inkw: window.INK_UI });
 })();

@@ -99,6 +99,7 @@
 <div id="toast"></div>
 <script src="bundle.js"></script>
 <script src="ink_ui.js"></script>
+<script src="pres_ui.js"></script>
 <script>
 "use strict";
 const B = window.ATOM_BUNDLE;
@@ -161,7 +162,8 @@ async function startGame(id, level = 1) {
   $("level").innerHTML = Array.from({ length: info.levels }, (_, i) =>
       `<option value="${i + 1}" ${i + 1 === level ? "selected" : ""}>${i + 1}</option>`).join("");
   $("fogrow").style.display = info.has_fog ? "" : "none";
-  cur.custom = !!info.custom_ui && window.INK_UI && g.id === "inkw";
+  cur.ui = info.custom_ui && window.CUSTOM_UI ? window.CUSTOM_UI[g.id] : null;   // high-res renderer
+  cur.custom = !!cur.ui;
   cur.uiLevel = 0;
   $("screen").style.display = cur.custom ? "none" : "";
   $("hires").style.display = cur.custom ? "block" : "none";
@@ -212,18 +214,21 @@ function drawCustom() {
     const me = cur, canvas = $("hires");
     const frame = now => {
       if (cur !== me || !cur.celebrating) return;
-      window.INK_UI.celebrate(canvas, cur.celebrating, (now - cur.winStart) / 1000);
+      cur.ui.celebrate(canvas, cur.celebrating, (now - cur.winStart) / 1000);
       if (now - cur.winStart < 1300) cur.raf = requestAnimationFrame(frame);
     };
     cur.raf = requestAnimationFrame(frame);
     return;
   }
-  const t0 = performance.now(), canvas = $("hires"), me = cur;
+  cur.st = st;
+  const t0 = performance.now(), canvas = $("hires"), me = cur, dur = cur.ui.ANIM_MS || 650;
   cancelAnimationFrame(cur.raf || 0);
+  cur.anim = true;
   const frame = now => {
     if (cur !== me) return;
-    const t = Math.min(1, (now - t0) / 650);
-    window.INK_UI.draw(canvas, st, t);
+    const t = Math.min(1, (now - t0) / dur);
+    cur.ui.draw(canvas, st, t, { hover: cur.hover });
+    cur.anim = t < 1;
     if (t < 1) cur.raf = requestAnimationFrame(frame);
   };
   cur.raf = requestAnimationFrame(frame);
@@ -285,7 +290,8 @@ function winChoice(choice) {
   if (choice === "again") { startGame(cur.g.id, c.level); return; }
   if (c.last) { startGame(cur.g.id, 1); return; }           // final level: start over
   $("level").value = String(c.level + 1);
-  window.INK_UI.draw($("hires"), JSON.parse(bridge.ui()), 1);
+  cur.st = JSON.parse(bridge.ui());
+  cur.ui.draw($("hires"), cur.st, 1);
 }
 
 function press(aid) {
@@ -318,12 +324,30 @@ document.addEventListener("keyup", e => { if (e.key in KEYMAP) release(KEYMAP[e.
 window.addEventListener("blur", () => { if (cur) cur.held = []; });
 
 $("hires").addEventListener("pointerdown", e => {
-  if (!cur || !cur.celebrating) return;
-  const b = window.INK_UI.buttonAt($("hires"), e.clientX, e.clientY);
-  if (b) winChoice(b);
+  if (!cur || !cur.ui) return;
+  if (cur.celebrating) {
+    const b = cur.ui.buttonAt($("hires"), e.clientX, e.clientY);
+    if (b) winChoice(b);
+    return;
+  }
+  // click games (Preservation): a click on a board tile is the game's click on that cell
+  const cell = cur.ui.cellAt && cur.info.actions.includes(6) && cur.ui.cellAt($("hires"), e.clientX, e.clientY, cur.st);
+  if (cell) { const [x, y] = cur.ui.clickPoint(cell); submit(6, x, y); }
 });
 $("hires").addEventListener("pointermove", e => {
-  $("hires").style.cursor = cur && cur.celebrating && window.INK_UI.buttonAt($("hires"), e.clientX, e.clientY) ? "pointer" : "";
+  if (!cur || !cur.ui) return;
+  const cv = $("hires");
+  if (cur.celebrating) { cv.style.cursor = cur.ui.buttonAt(cv, e.clientX, e.clientY) ? "pointer" : ""; return; }
+  if (!cur.ui.cellAt || !cur.st) return;
+  const cell = cur.ui.cellAt(cv, e.clientX, e.clientY, cur.st);
+  cv.style.cursor = cell ? "pointer" : "";
+  const key = cell ? cell.join(",") : "";
+  if (key === (cur.hover ? cur.hover.join(",") : "")) return;
+  cur.hover = cell;
+  if (!cur.anim) cur.ui.draw(cv, cur.st, 1, { hover: cell });
+});
+$("hires").addEventListener("pointerleave", () => {
+  if (cur && cur.ui && cur.hover && !cur.celebrating) { cur.hover = null; if (!cur.anim) cur.ui.draw($("hires"), cur.st, 1); }
 });
 $("screen").addEventListener("pointerdown", e => {
   if (!cur || !cur.info.actions.includes(6)) return;
@@ -358,7 +382,8 @@ async function buildMenu() {
     bridge.load(g.source, g.class_name, g.id);
     const res = bridge.step(0); const [buf] = res.toJs(); res.destroy();
     const cv = c.querySelector("canvas");
-    if (g.id === "inkw" && window.INK_UI) { cv.classList.add("hires"); window.INK_UI.draw(cv, JSON.parse(bridge.ui()), 1, { compact: true }); }
+    const ui = window.CUSTOM_UI && window.CUSTOM_UI[g.id];
+    if (ui) { cv.classList.add("hires"); ui.draw(cv, JSON.parse(bridge.ui()), 1, { compact: true }); }
     else draw(cv, buf.slice(0, 4096));
   }
 }
