@@ -21,7 +21,13 @@ def load(source, class_name, game_id):
         "actions": [int(a) for a in g._available_actions],
         "levels": len(g._levels),
         "has_fog": getattr(g, "view_radius", None) is not None,   # game ships with fog on
+        "custom_ui": hasattr(g, "ui_state"),     # game can describe itself for a high-res renderer
     }
+
+
+def ui():
+    """JSON description of the current state for a high-resolution renderer ('' if none)."""
+    return _game.ui_state() if _game is not None and hasattr(_game, "ui_state") else ""
 
 
 def set_fog(enabled, default_radius=2):

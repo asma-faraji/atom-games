@@ -30,6 +30,10 @@
   .stage { display:flex; gap:20px; flex-wrap:wrap; align-items:flex-start; }
   #screen { width:min(512px, 92vw); aspect-ratio:1; image-rendering:pixelated; border-radius:8px; background:#000;
             outline:none; touch-action:none; }
+  #hires { display:none; width:min(560px, 92vw); aspect-ratio:720/830; border-radius:12px; background:#000; outline:none; }
+  .card canvas.hires { image-rendering:auto; }
+  #toast { position:fixed; left:50%; top:24px; transform:translateX(-50%); background:#4FCC30; color:#06210a; font-weight:700;
+           padding:10px 18px; border-radius:99px; opacity:0; transition:opacity .25s; pointer-events:none; z-index:6; }
   .side { flex:1; min-width:240px; }
   #status { font-weight:600; font-size:16px; margin:2px 0 10px; min-height:24px; }
   #help { white-space:pre-line; color:#cfd2d8; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px 12px; font-size:14px; }
@@ -68,6 +72,7 @@
     </div>
     <div class="stage">
       <canvas id="screen" width="64" height="64" tabindex="0"></canvas>
+      <canvas id="hires" width="720" height="830" tabindex="0"></canvas>
       <div class="side">
         <div id="status"></div>
         <div id="help"></div>
@@ -91,7 +96,9 @@
   <a href="https://pyodide.org" target="_blank" rel="noopener">Pyodide</a>.
 </footer>
 
+<div id="toast"></div>
 <script src="bundle.js"></script>
+<script src="ink_ui.js"></script>
 <script>
 "use strict";
 const B = window.ATOM_BUNDLE;
@@ -154,6 +161,10 @@ async function startGame(id, level = 1) {
   $("level").innerHTML = Array.from({ length: info.levels }, (_, i) =>
       `<option value="${i + 1}" ${i + 1 === level ? "selected" : ""}>${i + 1}</option>`).join("");
   $("fogrow").style.display = info.has_fog ? "" : "none";
+  cur.custom = !!info.custom_ui && window.INK_UI && g.id === "inkw";
+  cur.uiLevel = 0;
+  $("screen").style.display = cur.custom ? "none" : "";
+  $("hires").style.display = cur.custom ? "block" : "none";
   if (info.has_fog) bridge.set_fog(!$("nofog").checked);
   const keyGame = info.actions.some(a => a >= 1 && a <= 4);
   const clickGame = info.actions.includes(6);
@@ -166,7 +177,7 @@ async function startGame(id, level = 1) {
   $("padwait").style.display = info.actions.includes(7) && matchMedia("(hover:none)").matches ? "" : "none";
   doAction(0);
   if (info.tick_action !== null && info.tick_action !== undefined) cur.timer = setInterval(tick, info.tick_ms);
-  $("screen").focus();
+  (cur.custom ? $("hires") : $("screen")).focus();
 }
 
 function finished() {
@@ -185,8 +196,30 @@ function doAction(aid, x = -1, y = -1, countsAsMove = true) {
   const [buf, n, state, done, win] = res.toJs();
   res.destroy();
   cur.last = { state, done, win };
+  if (cur.custom) { drawCustom(); return; }
   for (let i = 0; i < n; i++) cur.frames.push(buf.slice(i * 4096, (i + 1) * 4096));
   if (!cur.animating) animate();
+}
+
+// high-resolution games: draw the state the game describes, fading this turn's pulses
+function drawCustom() {
+  const st = JSON.parse(bridge.ui());
+  if (cur.uiLevel && st.level > cur.uiLevel) toast(`Level ${cur.uiLevel} complete!`);
+  cur.uiLevel = st.level;
+  updateStatus();
+  const t0 = performance.now(), canvas = $("hires"), me = cur;
+  cancelAnimationFrame(cur.raf || 0);
+  const frame = now => {
+    if (cur !== me) return;
+    const t = Math.min(1, (now - t0) / 650);
+    window.INK_UI.draw(canvas, st, t);
+    if (t < 1) cur.raf = requestAnimationFrame(frame);
+  };
+  cur.raf = requestAnimationFrame(frame);
+}
+function toast(msg) {
+  const el = $("toast"); el.textContent = msg; el.style.opacity = 1;
+  clearTimeout(toast.t); toast.t = setTimeout(() => { el.style.opacity = 0; }, 1600);
 }
 
 function animate() {
@@ -284,7 +317,9 @@ async function buildMenu() {
     const g = B.games.find(x => x.id === c.dataset.id);
     bridge.load(g.source, g.class_name, g.id);
     const res = bridge.step(0); const [buf] = res.toJs(); res.destroy();
-    draw(c.querySelector("canvas"), buf.slice(0, 4096));
+    const cv = c.querySelector("canvas");
+    if (g.id === "inkw" && window.INK_UI) { cv.classList.add("hires"); window.INK_UI.draw(cv, JSON.parse(bridge.ui()), 1, { compact: true }); }
+    else draw(cv, buf.slice(0, 4096));
   }
 }
 

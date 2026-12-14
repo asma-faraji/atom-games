@@ -24,6 +24,7 @@ GAMES = [
     ("brik", "Build the outlined shape out of red bricks. Throw the blue ones into the acid."),
     ("gard", "The Living Garden: restore five gardens whose plants follow hidden rules you must discover."),
     ("pres", "Preservation: protect the blue circles from red pieces that move by hidden rules."),
+    ("inkw", "Ink Wars: conquer the canvas by discovering how ink spreads, protects itself and turns."),
 ]
 PYODIDE_VERSION = "0.29.5"
 
