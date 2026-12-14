@@ -30,7 +30,7 @@
   .stage { display:flex; gap:20px; flex-wrap:wrap; align-items:flex-start; }
   #screen { width:min(512px, 92vw); aspect-ratio:1; image-rendering:pixelated; border-radius:8px; background:#000;
             outline:none; touch-action:none; }
-  #hires { display:none; width:min(560px, 92vw); aspect-ratio:720/830; border-radius:12px; background:#000; outline:none; }
+  #hires { display:none; width:min(560px, 92vw); aspect-ratio:720/850; border-radius:12px; background:#000; outline:none; }
   .card canvas.hires { image-rendering:auto; }
   #toast { position:fixed; left:50%; top:24px; transform:translateX(-50%); background:#4FCC30; color:#06210a; font-weight:700;
            padding:10px 18px; border-radius:99px; opacity:0; transition:opacity .25s; pointer-events:none; z-index:6; }
@@ -72,7 +72,7 @@
     </div>
     <div class="stage">
       <canvas id="screen" width="64" height="64" tabindex="0"></canvas>
-      <canvas id="hires" width="720" height="830" tabindex="0"></canvas>
+      <canvas id="hires" width="720" height="850" tabindex="0"></canvas>
       <div class="side">
         <div id="status"></div>
         <div id="help"></div>
@@ -204,9 +204,20 @@ function doAction(aid, x = -1, y = -1, countsAsMove = true) {
 // high-resolution games: draw the state the game describes, fading this turn's pulses
 function drawCustom() {
   const st = JSON.parse(bridge.ui());
-  if (cur.uiLevel && st.level > cur.uiLevel) toast(`Level ${cur.uiLevel} complete!`);
   cur.uiLevel = st.level;
   updateStatus();
+  if (st.celebrate && st.celebrate.id !== cur.seenWin) {    // a level was just won: explain it
+    cur.celebrating = st.celebrate; cur.seenWin = st.celebrate.id; cur.winStart = performance.now();
+    cancelAnimationFrame(cur.raf || 0);
+    const me = cur, canvas = $("hires");
+    const frame = now => {
+      if (cur !== me || !cur.celebrating) return;
+      window.INK_UI.celebrate(canvas, cur.celebrating, (now - cur.winStart) / 1000);
+      if (now - cur.winStart < 1300) cur.raf = requestAnimationFrame(frame);
+    };
+    cur.raf = requestAnimationFrame(frame);
+    return;
+  }
   const t0 = performance.now(), canvas = $("hires"), me = cur;
   cancelAnimationFrame(cur.raf || 0);
   const frame = now => {
@@ -268,6 +279,14 @@ function updateStatus() {
 // ------------------------------------------------------------ input
 function press(aid) {
   if (!cur) return;
+  if (cur.celebrating) {                                   // close the win card first
+    if (performance.now() - cur.winStart < 700) return;
+    if (cur.celebrating.last && aid !== 0) return;         // final card: only R restarts
+    cur.celebrating = null; cur.held = [];
+    if (aid === 0) { submit(0); return; }
+    window.INK_UI.draw($("hires"), JSON.parse(bridge.ui()), 1);
+    return;
+  }
   if (aid === 0) { cur.held = []; submit(0); return; }
   if (!cur.info.actions.includes(aid) || aid === cur.info.tick_action) return;
   if (cur.info.hold) { if (!cur.held.includes(aid)) cur.held.push(aid); return; }
@@ -277,6 +296,7 @@ function release(aid) {
   if (cur) cur.held = cur.held.filter(a => a !== aid);
 }
 document.addEventListener("keydown", e => {
+  if (cur && cur.celebrating && !e.metaKey && !e.ctrlKey && !(e.key in KEYMAP)) { e.preventDefault(); press(-1); return; }
   if (!cur || !(e.key in KEYMAP) || e.metaKey || e.ctrlKey) return;
   e.preventDefault();
   if (cur.info.hold && e.repeat) return;
@@ -285,6 +305,7 @@ document.addEventListener("keydown", e => {
 document.addEventListener("keyup", e => { if (e.key in KEYMAP) release(KEYMAP[e.key]); });
 window.addEventListener("blur", () => { if (cur) cur.held = []; });
 
+$("hires").addEventListener("pointerdown", () => { if (cur && cur.celebrating) press(-1); });
 $("screen").addEventListener("pointerdown", e => {
   if (!cur || !cur.info.actions.includes(6)) return;
   const r = e.target.getBoundingClientRect();
