@@ -114,21 +114,13 @@
     const g = geometry(s, compact), { tile, X, Y } = g, rad = tile * 0.12;
     rr(ctx, g.ox, g.top, g.size, g.size, 34); ctx.fillStyle = C.board; ctx.fill();
     const occ = new Set(s.pieces.map(p => p.x + "," + p.y));
-    const fog = new Set((s.fog || []).map(([x, y]) => x + "," + y));
     const holding = s.holding;
     for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) {
       const hover = opts.hover && opts.hover[0] === x && opts.hover[1] === y;
-      const dark = fog.has(x + "," + y);
       rr(ctx, X(x), Y(y), tile, tile, rad);
-      ctx.fillStyle = dark ? (hover ? "#15161a" : "#060607") : hover ? C.emptyHi : C.empty; ctx.fill();
-      if (dark) {                                        // fog: you cannot see this tile
-        ctx.save(); rr(ctx, X(x), Y(y), tile, tile, rad); ctx.clip();
-        ctx.strokeStyle = "#16171b"; ctx.lineWidth = 2; ctx.beginPath();
-        for (let k = -tile; k < tile; k += tile / 4) { ctx.moveTo(X(x) + k, Y(y) + tile); ctx.lineTo(X(x) + k + tile, Y(y)); }
-        ctx.stroke(); ctx.restore();
-      }
+      ctx.fillStyle = hover ? C.emptyHi : C.empty; ctx.fill();
       if (holding && !occ.has(x + "," + y)) {           // where the held piece can go
-        circle(ctx, X(x) + tile / 2, Y(y) + tile / 2, tile * 0.06); ctx.fillStyle = dark ? "#2c2e34" : "#4a4d55"; ctx.fill();
+        circle(ctx, X(x) + tile / 2, Y(y) + tile / 2, tile * 0.06); ctx.fillStyle = "#4a4d55"; ctx.fill();
       }
     }
     // a blue circle caught this turn: a fading ring where it was
@@ -208,10 +200,6 @@
     label(ctx, "GOAL", x, y); y += 28;
     ctx.fillStyle = C.white; ctx.font = `600 18px ${FONT}`;
     y = wrap(ctx, `Keep at least ${s.keep} of the ${s.original} blue circles safe for ${s.turns} turns.`, x, y, w, 25) + 16;
-    if (s.fog_on) {
-      ctx.fillStyle = C.muted; ctx.font = `14px ${FONT}`;
-      y = wrap(ctx, "You only see 2 tiles around your circles and pieces. Red pieces in the dark are hidden.", x, y - 6, w, 19) + 12;
-    }
     label(ctx, "ON THIS BOARD", x, y); y += 26;
     const kinds = []; for (const k of ["blue", "rc", "rt", "bar", "tbar", "dia", "rein", "mod"])
       if (s.pieces.some(p => p.kind === k)) kinds.push(k);
