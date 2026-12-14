@@ -24,6 +24,8 @@ GAMES = [
     ("brik", "Build the outlined shape out of red bricks. Throw the blue ones into the acid."),
     ("pres", "Preservation: protect the blue circles from red pieces that move by hidden rules."),
     ("inkw", "Ink Wars: conquer the canvas by discovering how ink spreads, protects itself and turns."),
+    ("orch", "The Silent Orchestra: play instruments whose invisible signals switch lamps - make the target pattern."),
+    ("bank", "The Bank of Tomorrow: fill the vault with living crystals - spend, invest and wait to grow rich."),
 ]
 PYODIDE_VERSION = "0.29.5"
 
