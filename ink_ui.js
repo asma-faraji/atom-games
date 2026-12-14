@@ -11,7 +11,10 @@
     amberBright: "#c97a30", amberLight: "#e8a25a", amberLine: "#e8963d",
     sponge: "#667089", white: "#ffffff", dim: "#4a4d55", text: "#e9e9ee", muted: "#9a9ca5",
   };
-  const W = 720, H = 850, TOP = 116, BOARD = 640, PAD = 40;
+  // board on the left, a side panel on the right (rules during play, the explanation after a win)
+  const W = 1120, H = 796, TOP = 116, BOARD = 640, PAD = 40, SQ = 720;
+  const PX = 720, PW = 360;                            // side panel x / width
+  const FONT = "-apple-system, Segoe UI, Roboto, Helvetica, Arial";
 
   function rr(ctx, x, y, w, h, r) {
     ctx.beginPath();
@@ -27,9 +30,9 @@
   function draw(canvas, s, t = 1, opts = {}) {
     const ctx = canvas.getContext("2d");
     const compact = !!opts.compact;
-    const HH = compact ? W : H;                        // compact = board only, square
-    if (canvas.width !== W || canvas.height !== HH) { canvas.width = W; canvas.height = HH; }
-    ctx.fillStyle = C.page; ctx.fillRect(0, 0, W, HH);
+    const WW = compact ? SQ : W, HH = compact ? SQ : H;   // compact = board only, square
+    if (canvas.width !== WW || canvas.height !== HH) { canvas.width = WW; canvas.height = HH; }
+    ctx.fillStyle = C.page; ctx.fillRect(0, 0, WW, HH);
 
     // ---------- header: title, purple share bar with goal mark, streak, rival timer
     if (!compact) {
@@ -67,8 +70,8 @@
 
     // ---------- board panel
     const top = compact ? 0 : TOP;
-    const size = compact ? W : BOARD;
-    const ox = compact ? 0 : (W - BOARD) / 2;
+    const size = compact ? SQ : BOARD;
+    const ox = compact ? 0 : (SQ - BOARD) / 2;
     rr(ctx, ox, top, size, size, 34); ctx.fillStyle = C.board; ctx.fill();
     const n = s.n, inner = size - 2 * PAD, pitch = inner / n, tile = pitch * 0.91, rad = tile * 0.1;
     const X = x => ox + PAD + x * pitch + (pitch - tile) / 2;
@@ -168,33 +171,54 @@
     circle(ctx, CX(px), CY(py), tile * 0.29); ctx.fillStyle = C.purpleBright; ctx.fill();
     ctx.lineWidth = Math.max(4, tile * 0.075); ctx.strokeStyle = C.white; ctx.stroke();
 
-    // ---------- legend (only what this level contains)
+    // ---------- side panel: what to do on this canvas (or, after a win, what happened)
     if (!compact) {
-      const kinds = new Set(s.objs.map(o => o.kind));
-      const items = [["dot", C.purpleBright, "Your ink"], ["dot", C.amberBright, "Rival ink"]];
-      if (kinds.has("emitter")) items.push(["sq", C.purpleBright, "Emitter"]);
-      if (kinds.has("relay")) items.push(["dia", null, "Relay"]);
-      if (kinds.has("anchor")) items.push(["ring", null, "Anchor"]);
-      if (kinds.has("sponge")) items.push(["sponge", null, "Sponge"]);
-      if (kinds.has("rival")) items.push(["sq", C.amberBright, "Rival emitter"]);
-      if (kinds.has("inverter")) items.push(["inv", null, "Inverter"]);
-      ctx.font = "17px -apple-system, Segoe UI, Roboto, Helvetica, Arial"; ctx.textBaseline = "middle";
-      let total = 0; const widths = items.map(it => ctx.measureText(it[2]).width + 34);
-      for (const w of widths) total += w;
-      let x = (W - total) / 2; const y = TOP + BOARD + 40;
-      items.forEach((it, i) => {
-        const [kind, col, label] = it;
-        if (kind === "dot") { circle(ctx, x + 8, y, 7); ctx.fillStyle = col; ctx.fill(); }
-        else if (kind === "sq") { rr(ctx, x + 1, y - 7, 14, 14, 3); ctx.fillStyle = col; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = C.white; ctx.stroke(); }
-        else if (kind === "dia") { diamond(ctx, x + 8, y, 8); ctx.lineWidth = 2; ctx.strokeStyle = C.text; ctx.stroke(); }
-        else if (kind === "ring") { circle(ctx, x + 8, y, 7); ctx.lineWidth = 2; ctx.strokeStyle = C.text; ctx.stroke(); }
-        else if (kind === "sponge") { circle(ctx, x + 8, y, 7); ctx.fillStyle = C.sponge; ctx.fill(); }
-        else if (kind === "inv") { circle(ctx, x + 8, y, 7); ctx.fillStyle = C.purpleBright; ctx.fill(); ctx.beginPath(); ctx.arc(x + 8, y, 7, -Math.PI / 2, Math.PI / 2); ctx.fillStyle = C.amberBright; ctx.fill(); }
-        ctx.fillStyle = C.text; ctx.fillText(label, x + 22, y + 1);
-        x += widths[i];
-      });
+      if (opts.panel) opts.panel(ctx);
+      else rulesPanel(ctx, s);
     }
   }
+
+  function panelBox(ctx, border) {
+    rr(ctx, PX, TOP, PW, BOARD, 28); ctx.fillStyle = border ? "#151027" : "#0f0f12"; ctx.fill();
+    if (border) { ctx.lineWidth = 3; ctx.strokeStyle = C.purpleBright; ctx.stroke(); }
+  }
+  function label(ctx, text, x, y) {
+    ctx.fillStyle = C.purpleLine; ctx.font = `700 13px ${FONT}`; ctx.fillText(text, x, y);
+  }
+  function icon(ctx, kind, x, y) {
+    if (kind === "mine") { circle(ctx, x + 8, y, 8); ctx.fillStyle = C.purpleBright; ctx.fill(); }
+    else if (kind === "theirs") { circle(ctx, x + 8, y, 8); ctx.fillStyle = C.amberBright; ctx.fill(); }
+    else if (kind === "you") { circle(ctx, x + 8, y, 8); ctx.fillStyle = C.purpleBright; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = C.white; ctx.stroke(); }
+    else if (kind === "emitter" || kind === "rival") { rr(ctx, x, y - 8, 16, 16, 3); ctx.fillStyle = kind === "rival" ? C.amberBright : C.purpleBright; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = C.white; ctx.stroke(); }
+    else if (kind === "relay") { diamond(ctx, x + 8, y, 9); ctx.lineWidth = 2; ctx.strokeStyle = C.text; ctx.stroke(); }
+    else if (kind === "anchor") { circle(ctx, x + 8, y, 8); ctx.lineWidth = 2; ctx.strokeStyle = C.text; ctx.stroke(); }
+    else if (kind === "sponge") { circle(ctx, x + 8, y, 8); ctx.fillStyle = C.sponge; ctx.fill(); }
+    else if (kind === "inverter") { circle(ctx, x + 8, y, 8); ctx.fillStyle = C.purpleBright; ctx.fill(); ctx.beginPath(); ctx.arc(x + 8, y, 8, -Math.PI / 2, Math.PI / 2); ctx.fillStyle = C.amberBright; ctx.fill(); }
+  }
+
+  function rulesPanel(ctx, s) {
+    panelBox(ctx, false);
+    const x = PX + 28, w = PW - 56; let y = TOP + 44;
+    ctx.textBaseline = "alphabetic";
+    label(ctx, "GOAL", x, y); y += 30;
+    ctx.fillStyle = C.white; ctx.font = `600 19px ${FONT}`;
+    y = wrap(ctx, `Paint ${Math.round(s.goal * 100)}% of the tiles purple${s.sustain ? ` and hold it for ${s.sustain} turns` : ""}.`, x, y, w, 26) + 20;
+    label(ctx, "ON THIS CANVAS", x, y); y += 30;
+    const kinds = new Set(s.objs.map(o => o.kind));
+    const rows = [["you", "You (the purple drop)"], ["mine", "Your ink"], ["theirs", "Rival ink"]];
+    for (const [k, t] of [["emitter", "Emitter"], ["relay", "Relay"], ["anchor", "Anchor"], ["sponge", "Sponge"],
+                          ["rival", "Rival emitter"], ["inverter", "Inverter"]]) if (kinds.has(k)) rows.push([k, t]);
+    ctx.font = `17px ${FONT}`; ctx.textBaseline = "middle";
+    for (const [k, t] of rows) { icon(ctx, k, x + 2, y - 6); ctx.fillStyle = C.text; ctx.fillText(t, x + 32, y - 5); y += 32; }
+    ctx.textBaseline = "alphabetic"; y += 10;
+    label(ctx, "CONTROLS", x, y); y += 28;
+    ctx.font = `16px ${FONT}`;
+    for (const [k, t] of [["Arrows", "move"], ["Walk into a piece", "use it"], ["X", "wait a turn"], ["R", "restart"]]) {
+      ctx.fillStyle = C.text; ctx.fillText(k, x, y);
+      ctx.fillStyle = C.muted; ctx.fillText(t, x + ctx.measureText(k + "  ").width, y); y += 26;
+    }
+  }
+
   function wrap(ctx, text, x, y, maxW, lh) {
     const words = text.split(" "); let line = "";
     for (const w of words) {
@@ -206,42 +230,56 @@
     return y;
   }
 
-  // the win, explained: conquest wave over the won board, then a card (t in seconds since the win)
+  // the win, explained: the conquest wave runs over the board, the explanation fills the side panel
+  // (t in seconds since the win). The board is never covered.
+  function winPanel(ctx, c, a) {
+    panelBox(ctx, true);
+    ctx.save(); ctx.globalAlpha = a;
+    const x = PX + 28, w = PW - 56; let y = TOP + 60;
+    circle(ctx, x + 16, y - 10, 16); ctx.fillStyle = C.purpleBright; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = C.white; ctx.stroke();
+    ctx.textBaseline = "alphabetic"; ctx.fillStyle = C.white; ctx.font = `700 25px ${FONT}`;
+    ctx.fillText(c.title, x + 44, y); y += 26;
+    ctx.fillStyle = C.muted; ctx.font = `15px ${FONT}`;
+    ctx.fillText(`Level ${c.level} - ${c.name.replace(/^./, ch => ch.toUpperCase())}`, x + 44, y); y += 44;
+    label(ctx, "DISCOVERY", x, y); y += 28;
+    ctx.fillStyle = C.white; ctx.font = `600 18px ${FONT}`;
+    y = wrap(ctx, c.rule, x, y, w, 25) + 22;
+    label(ctx, "WHAT HAPPENED", x, y); y += 28;
+    ctx.fillStyle = C.text; ctx.font = `16px ${FONT}`;
+    for (const l of c.lines) y = wrap(ctx, "• " + l, x, y, w, 23) + 8;
+    y += 14;
+    label(ctx, "RESULT", x, y); y += 26;
+    ctx.fillStyle = C.purpleLine; ctx.font = `600 16px ${FONT}`;
+    wrap(ctx, c.score, x, y, w, 22);
+    // the choice: go on, or play this canvas again
+    const [nx, ny, nw, nh] = BUTTONS.next, [ax, ay, aw, ah] = BUTTONS.again;
+    rr(ctx, nx, ny, nw, nh, 14); ctx.fillStyle = C.purpleBright; ctx.fill();
+    rr(ctx, ax, ay, aw, ah, 14); ctx.lineWidth = 2; ctx.strokeStyle = C.purpleLine; ctx.stroke();
+    ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.font = `600 17px ${FONT}`;
+    ctx.fillStyle = C.white; ctx.fillText(c.last ? "Start over" : "Next level \u2192", nx + nw / 2, ny + nh / 2 + 1);
+    ctx.fillStyle = C.text; ctx.fillText("\u21bb Play again", ax + aw / 2, ay + ah / 2 + 1);
+    ctx.font = `13px ${FONT}`; ctx.fillStyle = C.muted;
+    ctx.fillText("Enter", nx + nw / 2, ny + nh + 16); ctx.fillText("R", ax + aw / 2, ay + ah + 16);
+    ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+    ctx.restore();
+  }
+
+  // where the win buttons sit (canvas pixels): [x, y, w, h]
+  const BUTTONS = { next: [PX + 28, TOP + BOARD - 100, 146, 50], again: [PX + 186, TOP + BOARD - 100, 146, 50] };
+  function buttonAt(canvas, clientX, clientY) {
+    const r = canvas.getBoundingClientRect();
+    const x = (clientX - r.left) * canvas.width / r.width, y = (clientY - r.top) * canvas.height / r.height;
+    for (const [name, [bx, by, bw, bh]] of Object.entries(BUTTONS))
+      if (x >= bx && x <= bx + bw && y >= by && y <= by + bh) return name;
+    return null;
+  }
+
   function celebrate(canvas, c, t) {
     const b = c.board;
     b.mine = b.mine ?? 0; b.cells = b.cells ?? 1;
-    draw(canvas, Object.assign({}, b, { pulses: [], charged: [] }), 1, { wave: Math.min(1.4, t / 0.9) });
-    if (t < 0.75) return;
-    const ctx = canvas.getContext("2d"), a = Math.min(1, (t - 0.75) / 0.35);
-    ctx.save(); ctx.globalAlpha = a;
-    ctx.fillStyle = "rgba(0,0,0,.62)"; rr(ctx, (W - BOARD) / 2, TOP, BOARD, BOARD, 34); ctx.fill();
-    const cx = 70, cy = TOP + 92, cw = W - 140, ch = 470;
-    rr(ctx, cx, cy, cw, ch, 26); ctx.fillStyle = "#151027"; ctx.fill();
-    ctx.lineWidth = 3; ctx.strokeStyle = C.purpleBright; ctx.stroke();
-    // badge: a purple drop with a white ring, like the player
-    circle(ctx, W / 2, cy, 30); ctx.fillStyle = C.purpleBright; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = C.white; ctx.stroke();
-    ctx.textAlign = "center"; ctx.textBaseline = "alphabetic"; ctx.fillStyle = C.white;
-    ctx.font = "700 34px -apple-system, Segoe UI, Roboto, Helvetica, Arial";
-    ctx.fillText(c.title, W / 2, cy + 74);
-    ctx.fillStyle = C.muted; ctx.font = "16px -apple-system, Segoe UI, Roboto, Helvetica, Arial";
-    ctx.fillText(`Level ${c.level} - ${c.name.replace(/^./, ch => ch.toUpperCase())}`, W / 2, cy + 100);
-    ctx.textAlign = "left";
-    let y = cy + 146;
-    ctx.fillStyle = C.purpleLine; ctx.font = "700 14px -apple-system, Segoe UI, Roboto, Helvetica, Arial";
-    ctx.fillText("DISCOVERY", cx + 34, y); y += 28;
-    ctx.fillStyle = C.white; ctx.font = "600 20px -apple-system, Segoe UI, Roboto, Helvetica, Arial";
-    y = wrap(ctx, c.rule, cx + 34, y, cw - 68, 28) + 14;
-    ctx.fillStyle = C.purpleLine; ctx.font = "700 14px -apple-system, Segoe UI, Roboto, Helvetica, Arial";
-    ctx.fillText("WHAT HAPPENED", cx + 34, y); y += 28;
-    ctx.fillStyle = C.text; ctx.font = "18px -apple-system, Segoe UI, Roboto, Helvetica, Arial";
-    for (const l of c.lines) y = wrap(ctx, "• " + l, cx + 34, y, cw - 68, 26) + 4;
-    y += 10;
-    ctx.fillStyle = C.purpleLine; ctx.font = "600 17px -apple-system, Segoe UI, Roboto, Helvetica, Arial";
-    y = wrap(ctx, c.score, cx + 34, y, cw - 68, 24);
-    ctx.textAlign = "center"; ctx.fillStyle = C.muted; ctx.font = "15px -apple-system, Segoe UI, Roboto, Helvetica, Arial";
-    ctx.fillText(c.last ? "All five canvases conquered. Press R to play again." : "Press any key for the next canvas",
-                 W / 2, cy + ch - 24);
-    ctx.textAlign = "left"; ctx.restore();
+    const a = Math.max(0, Math.min(1, (t - 0.3) / 0.4));
+    draw(canvas, Object.assign({}, b, { pulses: [], charged: [] }), 1,
+         { wave: Math.min(1.4, t / 0.9), panel: ctx => winPanel(ctx, c, a) });
   }
-  window.INK_UI = { draw, celebrate, W, H };
+  window.INK_UI = { draw, celebrate, buttonAt, W, H };
 })();

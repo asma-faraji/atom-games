@@ -30,7 +30,7 @@
   .stage { display:flex; gap:20px; flex-wrap:wrap; align-items:flex-start; }
   #screen { width:min(512px, 92vw); aspect-ratio:1; image-rendering:pixelated; border-radius:8px; background:#000;
             outline:none; touch-action:none; }
-  #hires { display:none; width:min(560px, 92vw); aspect-ratio:720/850; border-radius:12px; background:#000; outline:none; }
+  #hires { display:none; width:min(900px, 94vw, calc((100vh - 170px) * 1120 / 796)); aspect-ratio:1120/796; border-radius:12px; background:#000; outline:none; }
   .card canvas.hires { image-rendering:auto; }
   #toast { position:fixed; left:50%; top:24px; transform:translateX(-50%); background:#4FCC30; color:#06210a; font-weight:700;
            padding:10px 18px; border-radius:99px; opacity:0; transition:opacity .25s; pointer-events:none; z-index:6; }
@@ -72,7 +72,7 @@
     </div>
     <div class="stage">
       <canvas id="screen" width="64" height="64" tabindex="0"></canvas>
-      <canvas id="hires" width="720" height="850" tabindex="0"></canvas>
+      <canvas id="hires" width="1120" height="796" tabindex="0"></canvas>
       <div class="side">
         <div id="status"></div>
         <div id="help"></div>
@@ -277,14 +277,22 @@ function updateStatus() {
 }
 
 // ------------------------------------------------------------ input
+// after a win the player chooses: carry on to the next level, or play the same level again
+function winChoice(choice) {
+  const c = cur && cur.celebrating;
+  if (!c || performance.now() - cur.winStart < 500) return;
+  cur.celebrating = null; cur.held = [];
+  if (choice === "again") { startGame(cur.g.id, c.level); return; }
+  if (c.last) { startGame(cur.g.id, 1); return; }           // final level: start over
+  $("level").value = String(c.level + 1);
+  window.INK_UI.draw($("hires"), JSON.parse(bridge.ui()), 1);
+}
+
 function press(aid) {
   if (!cur) return;
-  if (cur.celebrating) {                                   // close the win card first
-    if (performance.now() - cur.winStart < 700) return;
-    if (cur.celebrating.last && aid !== 0) return;         // final card: only R restarts
-    cur.celebrating = null; cur.held = [];
-    if (aid === 0) { submit(0); return; }
-    window.INK_UI.draw($("hires"), JSON.parse(bridge.ui()), 1);
+  if (cur.celebrating) {                                   // a level was just won: R = again, Space/→ = next
+    if (aid === 0) winChoice("again");
+    else if (aid === 5 || aid === 4) winChoice("next");
     return;
   }
   if (aid === 0) { cur.held = []; submit(0); return; }
@@ -296,7 +304,11 @@ function release(aid) {
   if (cur) cur.held = cur.held.filter(a => a !== aid);
 }
 document.addEventListener("keydown", e => {
-  if (cur && cur.celebrating && !e.metaKey && !e.ctrlKey && !(e.key in KEYMAP)) { e.preventDefault(); press(-1); return; }
+  if (cur && cur.celebrating && !e.metaKey && !e.ctrlKey) {
+    if (["Enter", " ", "n", "N", "ArrowRight"].includes(e.key)) { e.preventDefault(); winChoice("next"); }
+    else if (e.key === "r" || e.key === "R") { e.preventDefault(); winChoice("again"); }
+    return;
+  }
   if (!cur || !(e.key in KEYMAP) || e.metaKey || e.ctrlKey) return;
   e.preventDefault();
   if (cur.info.hold && e.repeat) return;
@@ -305,7 +317,14 @@ document.addEventListener("keydown", e => {
 document.addEventListener("keyup", e => { if (e.key in KEYMAP) release(KEYMAP[e.key]); });
 window.addEventListener("blur", () => { if (cur) cur.held = []; });
 
-$("hires").addEventListener("pointerdown", () => { if (cur && cur.celebrating) press(-1); });
+$("hires").addEventListener("pointerdown", e => {
+  if (!cur || !cur.celebrating) return;
+  const b = window.INK_UI.buttonAt($("hires"), e.clientX, e.clientY);
+  if (b) winChoice(b);
+});
+$("hires").addEventListener("pointermove", e => {
+  $("hires").style.cursor = cur && cur.celebrating && window.INK_UI.buttonAt($("hires"), e.clientX, e.clientY) ? "pointer" : "";
+});
 $("screen").addEventListener("pointerdown", e => {
   if (!cur || !cur.info.actions.includes(6)) return;
   const r = e.target.getBoundingClientRect();
