@@ -27,6 +27,7 @@ GAMES = [
     ("orch", "The Silent Orchestra: play instruments whose invisible signals switch lamps - make the target pattern."),
     ("bank", "The Bank of Tomorrow: fill the vault with living crystals - spend, invest and wait to grow rich."),
     ("sprk", "The Last Spark: survive a freezing universe - stay warm, but not so warm that the frost clouds notice you."),
+    ("musm", "The Museum of Strange Matter: ten chambers of strange machines - experiment, then prove you understand."),
 ]
 PYODIDE_VERSION = "0.29.5"
 
